@@ -193,16 +193,42 @@ class TripActivity : Activity() {
             send(text, n)
         })
         actions.addView(ghostButton("Salva soltanto") {
-            Store.addFavorite(this, Favorite(name(), text))
-            Toast.makeText(this, "Salvato nei preferiti", Toast.LENGTH_SHORT).show()
-            finish()
+            val n = name()
+            actions.removeAllViews()
+            statusV.text = "Salvo…"
+            thread {
+                val resolved = Dest.resolve(text)
+                Store.addFavorite(this, Favorite(n, resolved))
+                runOnUiThread {
+                    Toast.makeText(this, "Salvato nei preferiti", Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+            }
         })
     }
 
+    /** Se la destinazione è un link di Google Maps, prima ricava l'indirizzo, poi invia. */
     private fun send(dest: String, name: String) {
         currentName = name
         showName(name)
         clearRoute()
+        if (!Dest.hasLink(dest)) {
+            sendResolved(dest, name)
+            return
+        }
+        statusV.text = "Ricavo l'indirizzo dal link di Google Maps…"
+        thread {
+            val resolved = Dest.resolve(dest)
+            if (resolved != dest) Store.replaceDestination(this, dest, resolved)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                destV.text = resolved
+                sendResolved(resolved, name)
+            }
+        }
+    }
+
+    private fun sendResolved(dest: String, name: String) {
         if (!Store.haConfigured(this)) {
             statusV.text = "Home Assistant non configurato: uso l'app Tesla…"
             fallbackTesla(dest)

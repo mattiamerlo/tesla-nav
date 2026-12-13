@@ -90,6 +90,14 @@ object Store {
         saveFavorites(c, list)
     }
 
+    /** Sostituisce un link con l'indirizzo ricavato, nei preferiti che lo usano. */
+    fun replaceDestination(c: Context, old: String, new: String) {
+        val list = favorites(c)
+        var changed = false
+        val updated = list.map { if (it.destination == old) { changed = true; it.copy(destination = new) } else it }
+        if (changed) saveFavorites(c, updated)
+    }
+
     fun summary(c: Context): String = get(c, "summary")
 
     fun setSummary(c: Context, s: String) {
