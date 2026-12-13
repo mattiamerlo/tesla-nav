@@ -16,6 +16,19 @@ object Dest {
 
     fun hasLink(text: String): Boolean = URL_RE.containsMatchIn(text)
 
+    /** Converte i preferiti salvati come link in indirizzi. Fuori dal thread UI. Restituisce quanti ne ha cambiati. */
+    fun fixFavorites(c: android.content.Context): Int {
+        var n = 0
+        Store.favorites(c).filter { hasLink(it.destination) }.forEach { f ->
+            val r = resolve(f.destination)
+            if (r != f.destination && !hasLink(r)) {
+                Store.replaceDestination(c, f.destination, r)
+                n++
+            }
+        }
+        return n
+    }
+
     /** Da chiamare fuori dal thread UI. Non lancia eccezioni: in caso di problemi restituisce il testo originale. */
     fun resolve(text: String): String {
         val t = text.trim()

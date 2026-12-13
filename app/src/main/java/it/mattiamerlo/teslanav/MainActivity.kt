@@ -72,6 +72,10 @@ class MainActivity : Activity() {
     private fun syncNow() {
         if (!Sync.enabled(this)) {
             syncInfo.text = "Salvati solo sul telefono (lista HA non impostata)"
+            thread {
+                val fixed = try { Dest.fixFavorites(this) } catch (_: Exception) { 0 }
+                if (fixed > 0) runOnUiThread { render() }
+            }
             return
         }
         Sync.schedule(this)
@@ -82,9 +86,11 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 "⚠ Sincronizzazione non riuscita (${e.message}). Uso la copia sul telefono."
             }
+            val fixed = try { Dest.fixFavorites(this) } catch (_: Exception) { 0 }
+            val fullMsg = if (fixed > 0) "$msg\nConvertiti $fixed link in indirizzi ✓" else msg
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                syncInfo.text = msg
+                syncInfo.text = fullMsg
                 render()
             }
         }
@@ -187,6 +193,10 @@ class MainActivity : Activity() {
                     if (index in favs.indices) favs[index] = fav else favs.add(fav)
                     Store.saveFavorites(this, favs)
                     render()
+                    if (Dest.hasLink(d)) thread {
+                        Dest.fixFavorites(this)
+                        runOnUiThread { render() }
+                    }
                 }
             }
             .setNegativeButton("Annulla", null)

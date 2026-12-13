@@ -179,32 +179,43 @@ class TripActivity : Activity() {
         statusV.text = "Dai un nome e un'icona, poi scegli cosa fare."
         val nameEdit = input("Nome", guess)
         val picker = IconPicker(this, null)
+        val destEdit = input("Indirizzo", text, singleLine = false)
         fun name() = Icons.compose(picker.selected, nameEdit.text.toString().trim().ifBlank { guess })
+        fun dest() = destEdit.text.toString().trim().ifBlank { text }
 
         actions.addView(nameEdit)
         actions.addView(picker.view)
+        actions.addView(sub("Indirizzo che verrà salvato e inviato", 12f).apply { setPadding(dp(4), dp(6), 0, 0) })
+        actions.addView(destEdit)
         actions.addView(primaryButton("🚗  Invia all'auto") {
-            val n = name(); actions.removeAllViews(); send(text, n)
+            val n = name(); val d = dest(); actions.removeAllViews(); send(d, n)
         })
         actions.addView(button("Invia e salva nei preferiti") {
-            val n = name()
-            Store.addFavorite(this, Favorite(n, text))
+            val n = name(); val d = dest()
+            Store.addFavorite(this, Favorite(n, d))
             actions.removeAllViews()
-            send(text, n)
+            send(d, n)
         })
         actions.addView(ghostButton("Salva soltanto") {
-            val n = name()
-            actions.removeAllViews()
-            statusV.text = "Salvo…"
+            Store.addFavorite(this, Favorite(name(), dest()))
+            Toast.makeText(this, "Salvato nei preferiti", Toast.LENGTH_SHORT).show()
+            finish()
+        })
+
+        // Ricava subito l'indirizzo dal link breve di Google Maps
+        if (Dest.hasLink(text)) {
+            destEdit.hint = "Ricavo l'indirizzo dal link…"
             thread {
-                val resolved = Dest.resolve(text)
-                Store.addFavorite(this, Favorite(n, resolved))
+                val r = Dest.resolve(text)
                 runOnUiThread {
-                    Toast.makeText(this, "Salvato nei preferiti", Toast.LENGTH_SHORT).show()
-                    finish()
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (destEdit.text.toString().trim() == text) destEdit.setText(r)
+                    destV.text = if (Dest.hasLink(r)) "Indirizzo non ricavato: controllalo a mano" else ""
                 }
             }
-        })
+        } else {
+            destV.text = ""
+        }
     }
 
     /** Se la destinazione è un link di Google Maps, prima ricava l'indirizzo, poi invia. */
