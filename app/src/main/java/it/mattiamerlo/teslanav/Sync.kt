@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 /**
  * Sincronizza i preferiti con una lista to-do di Home Assistant.
@@ -17,6 +18,29 @@ object Sync {
     const val ACTION_SYNC = "it.mattiamerlo.teslanav.SYNC"
 
     private data class Remote(val favs: List<Favorite>, val uids: List<String>)
+
+    /** Tutte le operazioni sulla lista di HA passano da qui, una alla volta. */
+    private val lock = Any()
+    private val executor = Executors.newSingleThreadExecutor()
+
+    /** Chiede di riscrivere la lista di HA con i preferiti attuali (in background, in coda). */
+    fun requestPush(c: Context) {
+        if (!enabled(c)) return
+        val app = c.applicationContext
+        Store.setPushPending(app, true)
+        executor.execute {
+            try {
+                synchronized(lock) {
+                    if (Store.pushPending(app)) {
+                        push(app, Store.favorites(app)) // legge i preferiti aggiornati al momento
+                        Store.setPushPending(app, false)
+                    }
+                }
+            } catch (_: Exception) {
+                // resta in sospeso: riprovo alla prossima sincronizzazione
+            }
+        }
+    }
 
     fun todoId(c: Context): String = Store.get(c, Store.K_TODO)
 
@@ -45,15 +69,18 @@ object Sync {
         return Remote(favs, uids)
     }
 
-    /** Riscrive la lista di HA con i preferiti locali, nello stesso ordine. */
-    fun push(c: Context, list: List<Favorite>) {
+    /** Riscrive la lista di HA con i preferiti locali, nello stesso ordine. Da chiamare dentro il lock. */
+    private fun push(c: Context, list: List<Favorite>) {
         val id = todoId(c)
         val ha = Store.client(c)
-        val remote = fetch(c)
-        if (remote.uids.isNotEmpty()) {
-            ha.callService("todo.remove_item", JSONObject().put("entity_id", id).put("item", JSONArray(remote.uids)), 20000)
+        // Svuota la lista (ricontrolla: se resta qualcosa, lo toglie di nuovo)
+        repeat(3) {
+            val uids = fetch(c).uids
+            if (uids.isEmpty()) return@repeat
+            ha.callService("todo.remove_item", JSONObject().put("entity_id", id).put("item", JSONArray(uids)), 60000)
         }
-        list.forEach {
+        if (fetch(c).uids.isNotEmpty()) throw HaException(0, "non riesco a svuotare la lista di HA")
+        Store.dedupe(list).forEach {
             ha.callService(
                 "todo.add_item",
                 JSONObject().put("entity_id", id).put("item", it.name).put("description", it.destination),
@@ -64,6 +91,12 @@ object Sync {
 
     /** Da chiamare fuori dal thread UI. Restituisce un messaggio per l'utente. */
     fun sync(c: Context): String {
+        return syncLocked(c)
+    }
+
+    private fun syncLocked(c: Context): String = synchronized(lock) { syncInner(c) }
+
+    private fun syncInner(c: Context): String {
         if (!enabled(c)) return ""
         val local = Store.favorites(c)
         if (Store.pushPending(c)) {
@@ -76,8 +109,13 @@ object Sync {
             push(c, local)
             return "Lista di HA vuota: ho caricato lì i tuoi ${local.size} preferiti ✓"
         }
-        Store.saveFavoritesLocal(c, remote.favs)
-        return "Preferiti sincronizzati con Home Assistant ✓ (${remote.favs.size})"
+        val clean = Store.dedupe(remote.favs)
+        Store.saveFavoritesLocal(c, clean)
+        if (clean.size < remote.favs.size) {
+            push(c, clean)
+            return "Rimossi ${remote.favs.size - clean.size} doppioni ✓ (${clean.size} preferiti)"
+        }
+        return "Preferiti sincronizzati con Home Assistant ✓ (${clean.size})"
     }
 
     /** Sincronizzazione periodica (circa ogni ora) per tenere aggiornato il widget. */

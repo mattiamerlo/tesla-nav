@@ -18,14 +18,18 @@ object Dest {
 
     /** Converte i preferiti salvati come link in indirizzi. Fuori dal thread UI. Restituisce quanti ne ha cambiati. */
     fun fixFavorites(c: android.content.Context): Int {
+        val favs = Store.favorites(c)
+        if (favs.none { hasLink(it.destination) }) return 0
         var n = 0
-        Store.favorites(c).filter { hasLink(it.destination) }.forEach { f ->
+        val updated = favs.map { f ->
+            if (!hasLink(f.destination)) return@map f
             val r = resolve(f.destination)
             if (r != f.destination && !hasLink(r)) {
-                Store.replaceDestination(c, f.destination, r)
                 n++
-            }
+                f.copy(destination = r)
+            } else f
         }
+        if (n > 0) Store.saveFavorites(c, updated) // un solo salvataggio
         return n
     }
 
