@@ -24,6 +24,9 @@ object Sync {
 
     private fun fetch(c: Context): Remote {
         val id = todoId(c)
+        if (Store.client(c).state(id) == null) {
+            throw HaException(404, "la lista '$id' non esiste in Home Assistant: controlla il nome in Impostazioni (Rileva automaticamente)")
+        }
         val body = JSONObject().put("entity_id", id).toString()
         val resp = Store.client(c).request("POST", "/api/services/todo/get_items?return_response", body, 20000)
         val o = JSONObject(resp)

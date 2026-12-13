@@ -190,7 +190,8 @@ class SettingsActivity : Activity() {
 
     private fun detectTodo(todos: List<String>): String {
         val current = fields[Store.K_TODO]?.text?.toString().orEmpty()
-        if (current.isNotBlank()) return "✓ Lista preferiti: $current"
+        if (current.isNotBlank() && current in todos) return "✓ Lista preferiti: $current"
+        if (current.isNotBlank()) fields[Store.K_TODO]?.setText("")
         val pick = todos.firstOrNull { t -> listOf("tesla", "destin", "nav", "preferit").any { t.contains(it) } }
         return if (pick != null) {
             fields[Store.K_TODO]?.setText(pick)
