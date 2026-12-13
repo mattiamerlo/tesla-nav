@@ -42,11 +42,6 @@ class NavWidget : AppWidgetProvider() {
     companion object {
         const val MAPS_PKG = "com.google.android.apps.maps"
 
-        private val SLOTS = intArrayOf(R.id.fav0, R.id.fav1, R.id.fav2, R.id.fav3, R.id.fav4, R.id.fav5)
-        private val ICONS = intArrayOf(R.id.fav0_icon, R.id.fav1_icon, R.id.fav2_icon, R.id.fav3_icon, R.id.fav4_icon, R.id.fav5_icon)
-        private val NAMES = intArrayOf(R.id.fav0_name, R.id.fav1_name, R.id.fav2_name, R.id.fav3_name, R.id.fav4_name, R.id.fav5_name)
-        private val ROWS = intArrayOf(R.id.row0, R.id.row1, R.id.row2)
-
         fun mapsIntent(): Intent =
             Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps"))
                 .setPackage(MAPS_PKG)
@@ -56,6 +51,8 @@ class NavWidget : AppWidgetProvider() {
             val mgr = AppWidgetManager.getInstance(c)
             val ids = mgr.getAppWidgetIds(ComponentName(c, NavWidget::class.java))
             ids.forEach { update(c, mgr, it) }
+            @Suppress("DEPRECATION")
+            mgr.notifyAppWidgetViewDataChanged(ids, R.id.grid)
         }
 
         private fun pi(c: Context, req: Int, intent: Intent): PendingIntent =
@@ -68,28 +65,26 @@ class NavWidget : AppWidgetProvider() {
             val rv = RemoteViews(c.packageName, R.layout.widget_nav)
             val favs = Store.favorites(c)
 
-            SLOTS.forEachIndexed { i, vid ->
-                if (i < favs.size) {
-                    val look = Icons.look(favs[i].name)
-                    rv.setViewVisibility(vid, View.VISIBLE)
-                    rv.setInt(vid, "setBackgroundResource", look.tile)
-                    rv.setTextViewText(ICONS[i], look.icon)
-                    rv.setTextViewText(NAMES[i], look.label)
-                    rv.setOnClickPendingIntent(vid, pi(c, 100 + i, TripActivity.sendIntent(c, favs[i])))
-                } else {
-                    rv.setViewVisibility(vid, View.GONE)
-                }
-            }
-            ROWS.forEachIndexed { r, rowId ->
-                val visible = favs.size > r * 2 || (r == 0 && favs.isEmpty())
-                rv.setViewVisibility(rowId, if (visible) View.VISIBLE else View.GONE)
-            }
-            if (favs.isEmpty()) {
-                rv.setViewVisibility(R.id.fav0, View.VISIBLE)
-                rv.setTextViewText(R.id.fav0_icon, "⭐")
-                rv.setTextViewText(R.id.fav0_name, "Aggiungi preferiti")
-                rv.setOnClickPendingIntent(R.id.fav0, pi(c, 99, Intent(c, MainActivity::class.java)))
-            }
+            // Griglia scorrevole dei preferiti
+            val svc = Intent(c, NavWidgetService::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+            @Suppress("DEPRECATION")
+            rv.setRemoteAdapter(R.id.grid, svc)
+            rv.setEmptyView(R.id.grid, R.id.empty)
+            rv.setPendingIntentTemplate(
+                R.id.grid,
+                PendingIntent.getActivity(
+                    c, 10,
+                    Intent(c, TripActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+            )
+            rv.setOnClickPendingIntent(R.id.empty, pi(c, 99, Intent(c, MainActivity::class.java)))
+
+            // Con preferiti dispari "Nuova destinazione" è una casella della griglia
+            rv.setViewVisibility(R.id.btn_new, if (favs.size % 2 == 1) View.GONE else View.VISIBLE)
 
             val summary = Store.summary(c)
             rv.setTextViewText(R.id.summary, summary.ifBlank { "Dove andiamo?" })

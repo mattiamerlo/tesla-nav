@@ -34,6 +34,12 @@ class TripActivity : Activity() {
                 .putExtra(EX_DEST, f.destination)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
+        /** Extra per le caselle del widget (unite al PendingIntent modello). */
+        fun fillSend(f: Favorite): Intent =
+            Intent().putExtra(EX_MODE, "send").putExtra(EX_NAME, f.name).putExtra(EX_DEST, f.destination)
+
+        fun fillMaps(): Intent = Intent().putExtra(EX_MODE, "maps")
+
         fun statusIntent(c: Context): Intent =
             Intent(c, TripActivity::class.java)
                 .putExtra(EX_MODE, "status")
@@ -150,6 +156,14 @@ class TripActivity : Activity() {
             i.action == Intent.ACTION_SEND -> {
                 val text = i.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
                 showShare(text, i.getStringExtra(Intent.EXTRA_SUBJECT))
+            }
+            i.getStringExtra(EX_MODE) == "maps" -> {
+                try {
+                    startActivity(NavWidget.mapsIntent())
+                } catch (_: Exception) {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps")))
+                }
+                finish()
             }
             i.getStringExtra(EX_MODE) == "send" -> {
                 val name = i.getStringExtra(EX_NAME).orEmpty()
