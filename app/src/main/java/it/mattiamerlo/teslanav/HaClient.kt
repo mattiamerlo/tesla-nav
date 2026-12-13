@@ -2,13 +2,25 @@ package it.mattiamerlo.teslanav
 
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 
 class HaException(val code: Int, msg: String) : Exception(msg)
 
 /** Client minimale per la REST API di Home Assistant. Da usare fuori dal thread UI. */
 class HaClient(baseUrl: String, private val token: String) {
-    private val base = baseUrl.trim().trimEnd('/')
+    /** Tiene solo schema, host e porta: un URL copiato dal browser (es. .../lovelace/0) non va bene per l'API. */
+    private val base: String = run {
+        val raw = baseUrl.trim().let { if (it.contains("://")) it else "https://$it" }
+        try {
+            val u = URI(raw)
+            val port = if (u.port > 0) ":${u.port}" else ""
+            val scheme = if (u.host.endsWith("nabu.casa")) "https" else u.scheme
+            "$scheme://${u.host}$port"
+        } catch (_: Exception) {
+            raw.trimEnd('/')
+        }
+    }
 
     fun request(method: String, path: String, body: String? = null, readTimeoutMs: Int = 15000): String {
         val conn = URL(base + path).openConnection() as HttpURLConnection
@@ -25,7 +37,7 @@ class HaClient(baseUrl: String, private val token: String) {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code !in 200..299) throw HaException(code, "HTTP $code ${text.take(200)}")
+            if (code !in 200..299) throw HaException(code, "HTTP $code su ${path.substringBefore('?')}: ${text.take(150)}")
             return text
         } finally {
             conn.disconnect()
@@ -48,5 +60,10 @@ class HaClient(baseUrl: String, private val token: String) {
     fun template(template: String): String =
         request("POST", "/api/template", JSONObject().put("template", template).toString())
 
-    fun ping(): String = request("GET", "/api/")
+    /** Verifica che risponda davvero l'API di HA (non la pagina web). */
+    fun ping(): String {
+        val r = request("GET", "/api/")
+        if (!r.contains("API running")) throw HaException(0, "risposta inattesa da $base: non sembra l'API di Home Assistant")
+        return base
+    }
 }

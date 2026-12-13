@@ -87,8 +87,8 @@ class SettingsActivity : Activity() {
         result.text = "Verifico…"
         thread {
             val msg = try {
-                Store.client(this).ping()
-                "✓ Connessione a Home Assistant riuscita"
+                val base = Store.client(this).ping()
+                "✓ Connessione a Home Assistant riuscita ($base)"
             } catch (e: Exception) {
                 "✗ Errore: ${e.message}"
             }
