@@ -19,8 +19,9 @@ object Store {
     const val K_BATT = "e_batt"
     const val K_DEST = "e_dest"
     const val K_TODO = "todo_entity"
+    const val K_RANGE = "e_range"
 
-    val TRIP_KEYS = listOf(K_ETA, K_DIST, K_ENERGY, K_TRAFFIC, K_BATT, K_DEST)
+    val TRIP_KEYS = listOf(K_ETA, K_DIST, K_ENERGY, K_TRAFFIC, K_BATT, K_DEST, K_RANGE)
 
     const val DEFAULT_SERVICE = "tesla_fleet.navigate_to_destination"
 

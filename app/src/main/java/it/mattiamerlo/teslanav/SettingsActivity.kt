@@ -55,6 +55,7 @@ class SettingsActivity : Activity() {
         field(root, Store.K_TRAFFIC, "Ritardo per traffico")
         field(root, Store.K_BATT, "Livello batteria attuale")
         field(root, Store.K_DEST, "Destinazione (facoltativa)")
+        field(root, Store.K_RANGE, "Autonomia (per stimare la batteria all'arrivo)")
 
         root.addView(primaryButton("Salva") {
             save()
@@ -147,6 +148,8 @@ class SettingsActivity : Activity() {
                 "livello_della_batteria", "livello della batteria")
         }
         val dest = find { !arr(it) && has(it, "destination", "destinazione") }
+        val range = find { !arr(it) && has(it, "battery_range", "battery range", "autonomia") }
+            ?: find { !arr(it) && has(it, "_range", " range") && !has(it, "ideal", "est") }
         val device = batt?.device?.takeIf { it.isNotBlank() }
             ?: eta?.device?.takeIf { it.isNotBlank() }
             ?: ents.firstOrNull { it.device.isNotBlank() }?.device.orEmpty()
@@ -158,6 +161,7 @@ class SettingsActivity : Activity() {
             Store.K_TRAFFIC to ("Traffico" to traffic),
             Store.K_BATT to ("Batteria attuale" to batt),
             Store.K_DEST to ("Destinazione" to dest),
+            Store.K_RANGE to ("Autonomia" to range),
         )
         val sb = StringBuilder("Trovate ${all.size} entità di '$domain'.\n")
         if (device.isNotBlank()) {
@@ -171,6 +175,8 @@ class SettingsActivity : Activity() {
                 fields[key]?.setText(e.id)
                 sb.append("✓ $title: ${e.id} (${e.state})\n")
                 if (e.state == "unavailable") missing = true
+            } else if (key == Store.K_ENERGY && range != null) {
+                sb.append("• $title: sensore assente, la stimo dall'autonomia\n")
             } else {
                 sb.append("✗ $title: non trovata\n")
                 missing = true

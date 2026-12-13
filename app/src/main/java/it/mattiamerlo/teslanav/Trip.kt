@@ -17,6 +17,8 @@ data class Trip(
     val energyPct: Double?,
     val batteryPct: Double?,
     val destination: String?,
+    /** true se la batteria all'arrivo è stimata dall'app (sensore assente). */
+    val energyEstimated: Boolean = false,
     /** Stato grezzo dei sensori, per la diagnostica. */
     val raw: List<String> = emptyList(),
 ) {
@@ -30,7 +32,8 @@ object TripReader {
         val raw = ArrayList<String>()
         val names = mapOf(
             Store.K_ETA to "arrivo", Store.K_DIST to "distanza", Store.K_ENERGY to "batt. arrivo",
-            Store.K_TRAFFIC to "traffico", Store.K_BATT to "batteria", Store.K_DEST to "destinazione"
+            Store.K_TRAFFIC to "traffico", Store.K_BATT to "batteria", Store.K_DEST to "destinazione",
+            Store.K_RANGE to "autonomia"
         )
         fun st(key: String): JSONObject? {
             val id = Store.get(c, key)
@@ -68,15 +71,37 @@ object TripReader {
             .orEmpty().ifBlank { "km" }
         val dest = st(Store.K_DEST)?.optString("state")?.takeIf { it.lowercase() !in INVALID }
 
+        val batt = num(st(Store.K_BATT))
+        val dist = num(distObj)
+        var energy = num(st(Store.K_ENERGY))
+        var estimated = false
+        if (energy == null && batt != null && dist != null) {
+            // Stima: % consumata = distanza × (batteria / autonomia)
+            val rangeObj = st(Store.K_RANGE)
+            val range = num(rangeObj)
+            val rangeUnit = rangeObj?.optJSONObject("attributes")?.optString("unit_of_measurement").orEmpty()
+            if (range != null && range > 0) {
+                val distInRangeUnit = when {
+                    unit == rangeUnit || rangeUnit.isBlank() -> dist
+                    unit == "mi" && rangeUnit == "km" -> dist * 1.609
+                    unit == "km" && rangeUnit == "mi" -> dist / 1.609
+                    else -> dist
+                }
+                energy = (batt - distInRangeUnit * batt / range).coerceAtLeast(0.0)
+                estimated = true
+            }
+        }
+
         return Trip(
             etaMillis = eta,
             minutes = minutes,
             trafficMin = num(st(Store.K_TRAFFIC)),
-            distance = num(distObj),
+            distance = dist,
             distUnit = unit,
-            energyPct = num(st(Store.K_ENERGY)),
-            batteryPct = num(st(Store.K_BATT)),
+            energyPct = energy,
+            batteryPct = batt,
             destination = dest,
+            energyEstimated = estimated,
             raw = raw,
         )
     }

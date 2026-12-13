@@ -372,7 +372,7 @@ class TripActivity : Activity() {
             setValue("dur", Fmt.duration(t.minutes ?: 0.0))
             setValue("traffic", Fmt.traffic(t.trafficMin))
             setValue("dist", Fmt.distance(t.distance, t.distUnit))
-            setValue("energy", Fmt.pct(t.energyPct))
+            setValue("energy", (if (t.energyEstimated) "≈ " else "") + Fmt.pct(t.energyPct))
             if (t.destination != null && currentName.isBlank()) currentName = t.destination
             if (titleV.text.toString() == "Viaggio" && currentName.isNotBlank()) showName(currentName)
             statusV.text = "Percorso attivo · aggiornato alle $now"
