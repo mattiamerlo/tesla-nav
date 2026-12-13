@@ -49,6 +49,7 @@ class TripActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var titleV: TextView
     private lateinit var badgeV: TextView
+    private lateinit var diagV: TextView
     private lateinit var destV: TextView
     private lateinit var statusV: TextView
     private lateinit var actions: LinearLayout
@@ -114,6 +115,9 @@ class TripActivity : Activity() {
         root.addView(row(cell("eta", "🕒  Arrivo"), cell("dur", "⏱  Durata")))
         root.addView(row(cell("traffic", "🚦  Traffico"), cell("dist", "📏  Distanza")))
         root.addView(row(cell("energy", "🔋  All'arrivo"), cell("batt", "⚡  Ora")))
+
+        diagV = sub("", 11f).apply { setPadding(dp(4), dp(8), dp(4), 0) }
+        root.addView(diagV)
 
         root.addView(primaryButton("⟳  Aggiorna") { startPolling(0) }.apply { layoutParams = mlp(16, 5) })
         root.addView(button("Chiudi") { finish() })
@@ -299,6 +303,8 @@ class TripActivity : Activity() {
                 startActivity(share)
                 statusV.append("\nInviato all'app Tesla.")
                 Store.setSummary(this, "→ $currentName · inviato con l'app Tesla")
+                // Anche se l'invio è passato dall'app Tesla, leggo il percorso da HA
+                if (Store.haConfigured(this) && Store.get(this, Store.K_ETA).isNotBlank()) startPolling(25000)
             } catch (e: Exception) {
                 statusV.append("\nCondivisione non riuscita: ${e.message}")
             }
@@ -359,6 +365,7 @@ class TripActivity : Activity() {
             return 60000
         }
         setValue("batt", Fmt.pct(t.batteryPct))
+        diagV.text = if (t.active) "" else "Sensori in HA → " + t.raw.joinToString(" · ")
         if (t.active) {
             val eta = t.etaMillis?.let { Fmt.time(it) } ?: "—"
             setValue("eta", eta)

@@ -17,6 +17,8 @@ data class Trip(
     val energyPct: Double?,
     val batteryPct: Double?,
     val destination: String?,
+    /** Stato grezzo dei sensori, per la diagnostica. */
+    val raw: List<String> = emptyList(),
 ) {
     val active: Boolean get() = minutes != null && minutes >= 0
 }
@@ -25,9 +27,20 @@ object TripReader {
     private val INVALID = setOf("", "unknown", "unavailable", "none")
 
     fun read(c: Context, ha: HaClient): Trip {
+        val raw = ArrayList<String>()
+        val names = mapOf(
+            Store.K_ETA to "arrivo", Store.K_DIST to "distanza", Store.K_ENERGY to "batt. arrivo",
+            Store.K_TRAFFIC to "traffico", Store.K_BATT to "batteria", Store.K_DEST to "destinazione"
+        )
         fun st(key: String): JSONObject? {
             val id = Store.get(c, key)
-            return if (id.isBlank()) null else ha.state(id)
+            if (id.isBlank()) {
+                raw.add("${names[key]}: non impostata")
+                return null
+            }
+            val o = ha.state(id)
+            raw.add("${names[key]}: " + (o?.optString("state") ?: "non trovata ($id)"))
+            return o
         }
         fun num(o: JSONObject?): Double? = o?.optString("state")?.toDoubleOrNull()
 
@@ -64,6 +77,7 @@ object TripReader {
             energyPct = num(st(Store.K_ENERGY)),
             batteryPct = num(st(Store.K_BATT)),
             destination = dest,
+            raw = raw,
         )
     }
 }
