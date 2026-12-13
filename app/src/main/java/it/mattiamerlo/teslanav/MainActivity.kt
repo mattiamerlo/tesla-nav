@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.concurrent.thread
@@ -19,38 +18,52 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = vbox()
-        root.addView(label("Tesla Nav", 26f, true))
-        haInfo = label("", 13f)
-        root.addView(haInfo)
 
-        root.addView(label("Preferiti", 18f, true).apply { setPadding(0, dp(16), 0, dp(4)) })
-        syncInfo = label("", 12f).apply { alpha = 0.7f }
+        // Intestazione
+        val head = hbox()
+        val titles = vbox()
+        titles.addView(label("Tesla Nav", 30f, true).apply { setPadding(0, 0, 0, 0) })
+        haInfo = sub("")
+        titles.addView(haInfo)
+        head.addView(titles, weight())
+        head.addView(label("⚙", 24f, color = Pal.SUB).apply {
+            setPadding(dp(12), dp(8), dp(4), dp(8))
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        })
+        root.addView(head)
+
+        // Viaggio
+        root.addView(primaryButton("🧭  Viaggio in corso") { startActivity(TripActivity.statusIntent(this)) })
+
+        // Preferiti
+        val favHead = hbox()
+        favHead.addView(section("Preferiti"), weight())
+        favHead.addView(label("⟳ Sincronizza", 13f, true, Pal.ACCENT).apply {
+            setPadding(dp(8), dp(20), dp(4), dp(8))
+            setOnClickListener { syncNow() }
+        })
+        root.addView(favHead)
+        syncInfo = sub("", 12f).apply { setPadding(dp(4), 0, 0, dp(6)) }
         root.addView(syncInfo)
         list = vbox()
         root.addView(list)
-        root.addView(button("⟳ Sincronizza ora") { syncNow() })
-        root.addView(button("＋ Aggiungi a mano") { editDialog(null, -1) })
-        root.addView(button("Nuova destinazione da Google Maps") { openMaps() })
-        root.addView(
-            label(
-                "Per aggiungere un luogo: in Google Maps aprilo → Condividi → Tesla Nav. " +
-                    "Potrai inviarlo all'auto e salvarlo tra i preferiti. Il widget mostra i primi 6.",
-                13f
-            ).apply { alpha = 0.7f }
-        )
 
-        root.addView(label("", 8f))
-        root.addView(button("Viaggio in corso") { startActivity(TripActivity.statusIntent(this)) })
-        root.addView(button("Impostazioni Home Assistant") {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        })
+        root.addView(button("＋  Aggiungi preferito") { editDialog(null, -1) })
+        root.addView(ghostButton("🗺️  Nuova destinazione da Google Maps") { openMaps() })
+        root.addView(
+            sub(
+                "Tocca un preferito per inviarlo all'auto, tienilo premuto per modificarlo. " +
+                    "Da Google Maps: Condividi → Tesla Nav. Il widget mostra i primi 6.",
+                12f
+            ).apply { setPadding(dp(4), dp(12), dp(4), 0) }
+        )
         setContentView(page(root))
     }
 
     override fun onResume() {
         super.onResume()
-        haInfo.text = if (Store.haConfigured(this)) "Home Assistant configurato ✓"
-        else "⚠ Configura Home Assistant nelle impostazioni (altrimenti uso l'app Tesla)"
+        haInfo.text = if (Store.haConfigured(this)) "Home Assistant collegato" else "Home Assistant non configurato"
+        haInfo.setTextColor(if (Store.haConfigured(this)) Pal.OK else Pal.WARN)
         render()
         NavWidget.updateAll(this)
         syncNow()
@@ -58,11 +71,11 @@ class MainActivity : Activity() {
 
     private fun syncNow() {
         if (!Sync.enabled(this)) {
-            syncInfo.text = "Preferiti salvati solo sul telefono (lista HA non impostata)."
+            syncInfo.text = "Salvati solo sul telefono (lista HA non impostata)"
             return
         }
         Sync.schedule(this)
-        syncInfo.text = "Sincronizzazione con Home Assistant…"
+        syncInfo.text = "Sincronizzazione…"
         thread {
             val msg = try {
                 Sync.sync(this)
@@ -81,22 +94,51 @@ class MainActivity : Activity() {
         list.removeAllViews()
         val favs = Store.favorites(this)
         if (favs.isEmpty()) {
-            list.addView(label("Nessun preferito.", 14f).apply { alpha = 0.7f })
+            list.addView(card().apply {
+                addView(label("Nessun preferito", 16f, true))
+                addView(sub("Aggiungine uno a mano o condividilo da Google Maps."))
+            })
             return
         }
         favs.forEachIndexed { i, f ->
-            val row = hbox()
-            val name = label(f.name, 17f).apply {
-                setPadding(0, dp(12), 0, dp(12))
+            val look = Icons.look(f.name)
+            val c = card().apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                background = ripple(rounded(Pal.CARD, 18), 18)
+                isClickable = true
                 setOnClickListener { startActivity(TripActivity.sendIntent(this@MainActivity, f)) }
+                setOnLongClickListener { menu(i); true }
             }
-            row.addView(name, weight())
-            row.addView(iconButton("↑") { move(i, -1) })
-            row.addView(iconButton("↓") { move(i, 1) })
-            row.addView(iconButton("✎") { editDialog(f, i) })
-            row.addView(iconButton("✕") { delete(i) })
-            list.addView(row)
+            c.addView(iconBadge(look))
+            val texts = vbox()
+            texts.addView(label(look.label, 17f, true).apply { setPadding(0, 0, 0, 0) }.oneLine())
+            texts.addView(sub(shortDest(f.destination)).apply { setPadding(0, dp(2), 0, 0) }.oneLine())
+            c.addView(texts, weight())
+            c.addView(label("›", 26f, color = Pal.SUB).apply { setPadding(dp(8), 0, 0, 0) })
+            list.addView(c)
         }
+    }
+
+    private fun shortDest(d: String): String =
+        d.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("http") }
+            .joinToString(" · ").ifBlank { d }
+
+    private fun menu(i: Int) {
+        val favs = Store.favorites(this)
+        if (i !in favs.indices) return
+        val items = arrayOf("✎  Modifica", "↑  Sposta su", "↓  Sposta giù", "✕  Elimina")
+        AlertDialog.Builder(this)
+            .setTitle(Icons.look(favs[i].name).label)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> editDialog(favs[i], i)
+                    1 -> move(i, -1)
+                    2 -> move(i, 1)
+                    3 -> delete(i)
+                }
+            }
+            .show()
     }
 
     private fun move(i: Int, d: Int) {
@@ -113,7 +155,7 @@ class MainActivity : Activity() {
     private fun delete(i: Int) {
         val favs = Store.favorites(this)
         AlertDialog.Builder(this)
-            .setMessage("Eliminare \"${favs[i].name}\"?")
+            .setMessage("Eliminare \"${Icons.look(favs[i].name).label}\"?")
             .setPositiveButton("Elimina") { _, _ ->
                 favs.removeAt(i)
                 Store.saveFavorites(this, favs)
@@ -124,17 +166,14 @@ class MainActivity : Activity() {
     }
 
     private fun editDialog(f: Favorite?, index: Int) {
+        val (icon, labelText) = Icons.split(f?.name.orEmpty())
         val box = vbox().apply { setPadding(dp(20), dp(8), dp(20), 0) }
-        val nameE = EditText(this).apply {
-            hint = "Nome (es. Casa, Lavoro)"
-            setSingleLine()
-            setText(f?.name.orEmpty())
-        }
-        val destE = EditText(this).apply {
-            hint = "Indirizzo o link Google Maps"
-            setText(f?.destination.orEmpty())
-        }
+        val nameE = input("Nome (es. Casa, Lavoro)", labelText)
+        val picker = IconPicker(this, icon)
+        val destE = input("Indirizzo o link Google Maps", f?.destination.orEmpty(), singleLine = false)
         box.addView(nameE)
+        box.addView(sub("Icona", 12f))
+        box.addView(picker.view)
         box.addView(destE)
         AlertDialog.Builder(this)
             .setTitle(if (f == null) "Nuovo preferito" else "Modifica preferito")
@@ -143,8 +182,9 @@ class MainActivity : Activity() {
                 val n = nameE.text.toString().trim()
                 val d = destE.text.toString().trim()
                 if (n.isNotEmpty() && d.isNotEmpty()) {
+                    val fav = Favorite(Icons.compose(picker.selected, n), d)
                     val favs = Store.favorites(this)
-                    if (index in favs.indices) favs[index] = Favorite(n, d) else favs.add(Favorite(n, d))
+                    if (index in favs.indices) favs[index] = fav else favs.add(fav)
                     Store.saveFavorites(this, favs)
                     render()
                 }

@@ -43,6 +43,8 @@ class NavWidget : AppWidgetProvider() {
         const val MAPS_PKG = "com.google.android.apps.maps"
 
         private val SLOTS = intArrayOf(R.id.fav0, R.id.fav1, R.id.fav2, R.id.fav3, R.id.fav4, R.id.fav5)
+        private val ICONS = intArrayOf(R.id.fav0_icon, R.id.fav1_icon, R.id.fav2_icon, R.id.fav3_icon, R.id.fav4_icon, R.id.fav5_icon)
+        private val NAMES = intArrayOf(R.id.fav0_name, R.id.fav1_name, R.id.fav2_name, R.id.fav3_name, R.id.fav4_name, R.id.fav5_name)
         private val ROWS = intArrayOf(R.id.row0, R.id.row1, R.id.row2)
 
         fun mapsIntent(): Intent =
@@ -68,8 +70,11 @@ class NavWidget : AppWidgetProvider() {
 
             SLOTS.forEachIndexed { i, vid ->
                 if (i < favs.size) {
+                    val look = Icons.look(favs[i].name)
                     rv.setViewVisibility(vid, View.VISIBLE)
-                    rv.setTextViewText(vid, favs[i].name)
+                    rv.setInt(vid, "setBackgroundResource", look.tile)
+                    rv.setTextViewText(ICONS[i], look.icon)
+                    rv.setTextViewText(NAMES[i], look.label)
                     rv.setOnClickPendingIntent(vid, pi(c, 100 + i, TripActivity.sendIntent(c, favs[i])))
                 } else {
                     rv.setViewVisibility(vid, View.GONE)
@@ -81,13 +86,14 @@ class NavWidget : AppWidgetProvider() {
             }
             if (favs.isEmpty()) {
                 rv.setViewVisibility(R.id.fav0, View.VISIBLE)
-                rv.setTextViewText(R.id.fav0, "Aggiungi preferiti dall'app")
+                rv.setTextViewText(R.id.fav0_icon, "⭐")
+                rv.setTextViewText(R.id.fav0_name, "Aggiungi preferiti")
                 rv.setOnClickPendingIntent(R.id.fav0, pi(c, 99, Intent(c, MainActivity::class.java)))
             }
 
-            val summary = Store.summary(c).ifBlank { "Tesla Nav" }
-            rv.setTextViewText(R.id.summary, summary)
-            rv.setOnClickPendingIntent(R.id.summary, pi(c, 1, TripActivity.statusIntent(c)))
+            val summary = Store.summary(c)
+            rv.setTextViewText(R.id.summary, summary.ifBlank { "Dove andiamo?" })
+            rv.setOnClickPendingIntent(R.id.header, pi(c, 1, TripActivity.statusIntent(c)))
             rv.setOnClickPendingIntent(R.id.settings, pi(c, 2, Intent(c, MainActivity::class.java)))
             rv.setOnClickPendingIntent(R.id.btn_new, pi(c, 3, mapsIntent()))
 

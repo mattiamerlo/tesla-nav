@@ -42,6 +42,7 @@ class TripActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var titleV: TextView
+    private lateinit var badgeV: TextView
     private lateinit var destV: TextView
     private lateinit var statusV: TextView
     private lateinit var actions: LinearLayout
@@ -81,45 +82,64 @@ class TripActivity : Activity() {
 
     private fun buildUi() {
         val root = vbox()
-        titleV = label("", 24f, true)
-        destV = label("", 13f).apply { maxLines = 3 }
-        statusV = label("", 15f)
-        root.addView(titleV)
-        root.addView(destV)
+
+        val head = hbox().apply { setPadding(0, dp(4), 0, dp(8)) }
+        badgeV = iconBadge(Icons.look("🧭 Viaggio"), 56)
+        head.addView(badgeV)
+        val titles = vbox()
+        titleV = label("", 24f, true).apply { setPadding(0, 0, 0, 0) }
+        destV = sub("", 13f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        titles.addView(titleV)
+        titles.addView(destV)
+        head.addView(titles, weight())
+        root.addView(head)
+
+        statusV = label("", 15f).apply {
+            background = rounded(Pal.CARD2, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = mlp(4, 6)
+        }
         root.addView(statusV)
 
         actions = vbox()
         root.addView(actions)
 
-        val grid = vbox().apply { setPadding(0, dp(12), 0, dp(12)) }
-        grid.addView(row(cell("eta", "Arrivo"), cell("dur", "Durata")))
-        grid.addView(row(cell("traffic", "Traffico"), cell("dist", "Distanza")))
-        grid.addView(row(cell("energy", "Batteria all'arrivo"), cell("batt", "Batteria ora")))
-        root.addView(grid)
+        root.addView(section("Percorso"))
+        root.addView(row(cell("eta", "🕒  Arrivo"), cell("dur", "⏱  Durata")))
+        root.addView(row(cell("traffic", "🚦  Traffico"), cell("dist", "📏  Distanza")))
+        root.addView(row(cell("energy", "🔋  All'arrivo"), cell("batt", "⚡  Ora")))
 
-        val bottom = hbox()
-        bottom.addView(button("Aggiorna") { startPolling(0) }, weight())
-        bottom.addView(button("Chiudi") { finish() }, weight())
-        root.addView(bottom)
+        root.addView(primaryButton("⟳  Aggiorna") { startPolling(0) }.apply { layoutParams = mlp(16, 5) })
+        root.addView(button("Chiudi") { finish() })
 
         setContentView(page(root))
     }
 
     private fun row(a: LinearLayout, b: LinearLayout): LinearLayout = hbox().apply {
-        addView(a, weight())
-        addView(b, weight())
+        addView(a, LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            setMargins(0, dp(5), dp(5), dp(5))
+        })
+        addView(b, LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            setMargins(dp(5), dp(5), 0, dp(5))
+        })
     }
 
-    private fun cell(key: String, title: String): LinearLayout = vbox().apply {
-        setPadding(0, dp(8), dp(8), dp(8))
-        addView(label(title, 12f).apply { alpha = 0.7f })
-        val v = label("—", 22f, true)
+    private fun cell(key: String, title: String): LinearLayout = card().apply {
+        addView(sub(title, 12f).apply { setPadding(0, 0, 0, dp(4)) })
+        val v = label("—", 24f, true).apply { setPadding(0, 0, 0, 0) }
         values[key] = v
         addView(v)
     }
 
     private fun setValue(key: String, text: String) {
         values[key]?.text = text
+    }
+
+    private fun showName(name: String) {
+        val look = Icons.look(name)
+        titleV.text = look.label
+        badgeV.text = look.icon
+        (badgeV.background as? android.graphics.drawable.GradientDrawable)?.setColor(look.color)
     }
 
     // ---------- Flusso ----------
@@ -138,7 +158,7 @@ class TripActivity : Activity() {
                 send(dest, name)
             }
             else -> {
-                titleV.text = "Viaggio"
+                showName("🧭 Viaggio")
                 destV.text = ""
                 currentName = Store.summary(this).removePrefix("→ ").substringBefore(" ·")
                 startPolling(0)
@@ -147,7 +167,7 @@ class TripActivity : Activity() {
     }
 
     private fun showShare(text: String, subject: String?) {
-        titleV.text = "Nuova destinazione"
+        showName("📍 Nuova destinazione")
         destV.text = text
         if (text.isBlank()) {
             statusV.text = "Non è arrivato nessun indirizzo."
@@ -156,15 +176,14 @@ class TripActivity : Activity() {
         val guess = subject?.takeIf { it.isNotBlank() }
             ?: text.lines().map { it.trim() }.firstOrNull { it.isNotBlank() && !it.startsWith("http") }
             ?: "Nuova destinazione"
-        statusV.text = "Nome per i preferiti:"
-        val nameEdit = EditText(this).apply {
-            setText(guess)
-            setSingleLine()
-        }
-        fun name() = nameEdit.text.toString().trim().ifBlank { guess }
+        statusV.text = "Dai un nome e un'icona, poi scegli cosa fare."
+        val nameEdit = input("Nome", guess)
+        val picker = IconPicker(this, null)
+        fun name() = Icons.compose(picker.selected, nameEdit.text.toString().trim().ifBlank { guess })
 
         actions.addView(nameEdit)
-        actions.addView(button("Invia all'auto") {
+        actions.addView(picker.view)
+        actions.addView(primaryButton("🚗  Invia all'auto") {
             val n = name(); actions.removeAllViews(); send(text, n)
         })
         actions.addView(button("Invia e salva nei preferiti") {
@@ -173,7 +192,7 @@ class TripActivity : Activity() {
             actions.removeAllViews()
             send(text, n)
         })
-        actions.addView(button("Salva soltanto") {
+        actions.addView(ghostButton("Salva soltanto") {
             Store.addFavorite(this, Favorite(name(), text))
             Toast.makeText(this, "Salvato nei preferiti", Toast.LENGTH_SHORT).show()
             finish()
@@ -182,7 +201,7 @@ class TripActivity : Activity() {
 
     private fun send(dest: String, name: String) {
         currentName = name
-        titleV.text = name
+        showName(name)
         clearRoute()
         if (!Store.haConfigured(this)) {
             statusV.text = "Home Assistant non configurato: uso l'app Tesla…"
@@ -297,7 +316,7 @@ class TripActivity : Activity() {
             setValue("dist", Fmt.distance(t.distance, t.distUnit))
             setValue("energy", Fmt.pct(t.energyPct))
             if (t.destination != null && currentName.isBlank()) currentName = t.destination
-            if (titleV.text.toString() == "Viaggio" && currentName.isNotBlank()) titleV.text = currentName
+            if (titleV.text.toString() == "Viaggio" && currentName.isNotBlank()) showName(currentName)
             statusV.text = "Percorso attivo · aggiornato alle $now"
             val energy = t.energyPct?.let { " · 🔋 ${Fmt.pct(it)}" } ?: ""
             Store.setSummary(this, "→ ${currentName.ifBlank { "Viaggio" }} · arrivo $eta$energy (agg. $now)")

@@ -21,21 +21,22 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = vbox()
-        root.addView(label("Home Assistant", 22f, true))
+        root.addView(label("Impostazioni", 28f, true))
+        root.addView(section("Home Assistant"))
         field(root, Store.K_URL, "URL (es. https://xxxx.ui.nabu.casa)", InputType.TYPE_TEXT_VARIATION_URI)
         field(root, Store.K_TOKEN, "Token di accesso a lunga durata", InputType.TYPE_TEXT_VARIATION_PASSWORD)
         root.addView(
             label("Il token si crea in HA: Profilo → Sicurezza → Token di accesso a lunga durata → Crea token.", 12f)
-                .apply { alpha = 0.7f }
+                .apply { setTextColor(Pal.SUB); setPadding(dp(4), dp(2), dp(4), dp(4)) }
         )
         field(root, Store.K_SERVICE, "Servizio di navigazione", 0, Store.DEFAULT_SERVICE)
 
         root.addView(button("Prova connessione") { test() })
         root.addView(button("Rileva automaticamente auto ed entità") { detect() })
-        result = label("", 13f)
+        result = label("", 13f).apply { setPadding(dp(4), dp(6), dp(4), dp(6)) }
         root.addView(result)
 
-        root.addView(label("Preferiti in Home Assistant", 18f, true).apply { setPadding(0, dp(16), 0, 0) })
+        root.addView(section("Preferiti in Home Assistant"))
         field(root, Store.K_TODO, "Lista to-do dei preferiti (es. todo.destinazioni_tesla)")
         root.addView(
             label(
@@ -43,10 +44,10 @@ class SettingsActivity : Activity() {
                     "\"Lista di cose da fare locale\". Ogni elemento è un preferito: titolo = nome, " +
                     "descrizione = indirizzo o link di Google Maps. L'ordine della lista è l'ordine del widget.",
                 12f
-            ).apply { alpha = 0.7f }
+            ).apply { setTextColor(Pal.SUB); setPadding(dp(4), dp(2), dp(4), dp(4)) }
         )
 
-        root.addView(label("Auto ed entità del viaggio", 18f, true).apply { setPadding(0, dp(16), 0, 0) })
+        root.addView(section("Auto ed entità del viaggio"))
         field(root, Store.K_DEVICE, "ID dispositivo dell'auto")
         field(root, Store.K_ETA, "Tempo/orario di arrivo")
         field(root, Store.K_DIST, "Distanza all'arrivo")
@@ -55,7 +56,7 @@ class SettingsActivity : Activity() {
         field(root, Store.K_BATT, "Livello batteria attuale")
         field(root, Store.K_DEST, "Destinazione (facoltativa)")
 
-        root.addView(button("Salva") {
+        root.addView(primaryButton("Salva") {
             save()
             Toast.makeText(this, "Salvato", Toast.LENGTH_SHORT).show()
             finish()
@@ -64,11 +65,9 @@ class SettingsActivity : Activity() {
     }
 
     private fun field(root: LinearLayout, key: String, title: String, variation: Int = 0, def: String = "") {
-        root.addView(label(title, 13f).apply { setPadding(0, dp(10), 0, 0) })
-        val e = EditText(this).apply {
-            setSingleLine()
+        root.addView(sub(title, 12f).apply { setPadding(dp(4), dp(8), 0, 0) })
+        val e = input("", Store.get(this@SettingsActivity, key, def)).apply {
             inputType = InputType.TYPE_CLASS_TEXT or variation
-            setText(Store.get(this@SettingsActivity, key, def))
         }
         fields[key] = e
         root.addView(e)
