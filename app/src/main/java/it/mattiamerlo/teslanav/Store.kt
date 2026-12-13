@@ -3,6 +3,7 @@ package it.mattiamerlo.teslanav
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.concurrent.thread
 
 data class Favorite(val name: String, val destination: String)
 
@@ -18,6 +19,7 @@ object Store {
     const val K_TRAFFIC = "e_traffic"
     const val K_BATT = "e_batt"
     const val K_DEST = "e_dest"
+    const val K_TODO = "todo_entity"
 
     val TRIP_KEYS = listOf(K_ETA, K_DIST, K_ENERGY, K_TRAFFIC, K_BATT, K_DEST)
 
@@ -50,11 +52,35 @@ object Store {
         }
     }
 
-    fun saveFavorites(c: Context, list: List<Favorite>) {
+    /** Salva solo sul telefono (usato quando i dati arrivano da HA). */
+    fun saveFavoritesLocal(c: Context, list: List<Favorite>) {
         val arr = JSONArray()
         list.forEach { arr.put(JSONObject().put("name", it.name).put("dest", it.destination)) }
         p(c).edit().putString("favorites", arr.toString()).apply()
         NavWidget.updateAll(c)
+    }
+
+    /** Salva sul telefono e, se la lista di HA è configurata, la aggiorna in background. */
+    fun saveFavorites(c: Context, list: List<Favorite>) {
+        saveFavoritesLocal(c, list)
+        if (!Sync.enabled(c)) return
+        setPushPending(c, true)
+        val app = c.applicationContext
+        val copy = list.toList()
+        thread {
+            try {
+                Sync.push(app, copy)
+                setPushPending(app, false)
+            } catch (_: Exception) {
+                // resta "in sospeso": verrà riprovato alla prossima sincronizzazione
+            }
+        }
+    }
+
+    fun pushPending(c: Context): Boolean = p(c).getBoolean("todo_pending", false)
+
+    fun setPushPending(c: Context, v: Boolean) {
+        p(c).edit().putBoolean("todo_pending", v).apply()
     }
 
     fun addFavorite(c: Context, f: Favorite) {

@@ -8,11 +8,13 @@ import android.os.Bundle
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
 
     private lateinit var list: LinearLayout
     private lateinit var haInfo: TextView
+    private lateinit var syncInfo: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,8 +24,11 @@ class MainActivity : Activity() {
         root.addView(haInfo)
 
         root.addView(label("Preferiti", 18f, true).apply { setPadding(0, dp(16), 0, dp(4)) })
+        syncInfo = label("", 12f).apply { alpha = 0.7f }
+        root.addView(syncInfo)
         list = vbox()
         root.addView(list)
+        root.addView(button("⟳ Sincronizza ora") { syncNow() })
         root.addView(button("＋ Aggiungi a mano") { editDialog(null, -1) })
         root.addView(button("Nuova destinazione da Google Maps") { openMaps() })
         root.addView(
@@ -48,6 +53,28 @@ class MainActivity : Activity() {
         else "⚠ Configura Home Assistant nelle impostazioni (altrimenti uso l'app Tesla)"
         render()
         NavWidget.updateAll(this)
+        syncNow()
+    }
+
+    private fun syncNow() {
+        if (!Sync.enabled(this)) {
+            syncInfo.text = "Preferiti salvati solo sul telefono (lista HA non impostata)."
+            return
+        }
+        Sync.schedule(this)
+        syncInfo.text = "Sincronizzazione con Home Assistant…"
+        thread {
+            val msg = try {
+                Sync.sync(this)
+            } catch (e: Exception) {
+                "⚠ Sincronizzazione non riuscita (${e.message}). Uso la copia sul telefono."
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                syncInfo.text = msg
+                render()
+            }
+        }
     }
 
     private fun render() {

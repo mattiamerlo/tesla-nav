@@ -35,6 +35,17 @@ class SettingsActivity : Activity() {
         result = label("", 13f)
         root.addView(result)
 
+        root.addView(label("Preferiti in Home Assistant", 18f, true).apply { setPadding(0, dp(16), 0, 0) })
+        field(root, Store.K_TODO, "Lista to-do dei preferiti (es. todo.destinazioni_tesla)")
+        root.addView(
+            label(
+                "Crea la lista in HA: Impostazioni → Dispositivi e servizi → Aggiungi integrazione → " +
+                    "\"Lista di cose da fare locale\". Ogni elemento è un preferito: titolo = nome, " +
+                    "descrizione = indirizzo o link di Google Maps. L'ordine della lista è l'ordine del widget.",
+                12f
+            ).apply { alpha = 0.7f }
+        )
+
         root.addView(label("Auto ed entità del viaggio", 18f, true).apply { setPadding(0, dp(16), 0, 0) })
         field(root, Store.K_DEVICE, "ID dispositivo dell'auto")
         field(root, Store.K_ETA, "Tempo/orario di arrivo")
@@ -98,21 +109,29 @@ class SettingsActivity : Activity() {
             "{% endfor %}"
         thread {
             try {
-                val out = Store.client(this).template(tpl)
+                val client = Store.client(this)
+                val out = client.template(tpl)
                 val ents = out.lines().mapNotNull { line ->
                     val p = line.trim().split("|")
                     if (p.size >= 4 && p[0].contains('.')) Ent(p[0], p[1], p[2], p[3]) else null
                 }
-                runOnUiThread { applyDetection(domain, ents) }
+                val todos = try {
+                    client.template("{{ states.todo | map(attribute='entity_id') | join(',') }}")
+                        .split(',').map { it.trim() }.filter { it.startsWith("todo.") }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                runOnUiThread { applyDetection(domain, ents, todos) }
             } catch (e: Exception) {
                 runOnUiThread { result.text = "✗ Errore: ${e.message}" }
             }
         }
     }
 
-    private fun applyDetection(domain: String, all: List<Ent>) {
+    private fun applyDetection(domain: String, all: List<Ent>, todos: List<String>) {
+        val todoMsg = detectTodo(todos)
         if (all.isEmpty()) {
-            result.text = "Nessuna entità trovata per l'integrazione '$domain'."
+            result.text = "Nessuna entità trovata per l'integrazione '$domain'.\n$todoMsg"
             return
         }
         val ents = all.filter { it.id.startsWith("sensor.") }
@@ -164,7 +183,22 @@ class SettingsActivity : Activity() {
                     "e abilita le entità disattivate, poi ripeti il rilevamento. Puoi anche scriverle a mano."
             )
         }
+        sb.append("\n$todoMsg\n")
         sb.append("\nRicorda di premere Salva.")
         result.text = sb.toString()
+    }
+
+    private fun detectTodo(todos: List<String>): String {
+        val current = fields[Store.K_TODO]?.text?.toString().orEmpty()
+        if (current.isNotBlank()) return "✓ Lista preferiti: $current"
+        val pick = todos.firstOrNull { t -> listOf("tesla", "destin", "nav", "preferit").any { t.contains(it) } }
+        return if (pick != null) {
+            fields[Store.K_TODO]?.setText(pick)
+            "✓ Lista preferiti: $pick"
+        } else if (todos.isNotEmpty()) {
+            "✗ Lista preferiti non riconosciuta. Liste presenti: ${todos.joinToString(", ")}"
+        } else {
+            "✗ Nessuna lista to-do in HA: creane una per sincronizzare i preferiti."
+        }
     }
 }

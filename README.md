@@ -7,6 +7,8 @@ App Android per mandare con un tocco una destinazione alla Tesla.
 - **Invio**: tramite Home Assistant (`tesla_fleet.navigate_to_destination`). Se HA non risponde, l'app apre l'app Tesla, aspetta 4 s e poi le condivide l'indirizzo.
 - **Viaggio**: arrivo, durata, traffico, distanza e batteria all'arrivo, letti dai sensori di HA. Un riepilogo compare in cima al widget.
 
+- **Preferiti in un solo posto**: si sincronizzano con una lista to-do di Home Assistant (titolo = nome, descrizione = indirizzo). La lista di HA è la fonte principale; le modifiche fatte nell'app vengono riscritte su HA. Il widget si aggiorna all'apertura dell'app e circa ogni ora.
+
 ## Installazione
 Ogni push su `main` compila l'APK con GitHub Actions e lo pubblica nella release **latest** (`TeslaNav.apk`). Le build sono firmate con la stessa chiave, quindi si installano una sopra l'altra.
 

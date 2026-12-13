@@ -9,11 +9,34 @@ import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
+import kotlin.concurrent.thread
 
 class NavWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ids.forEach { update(context, manager, it) }
+    }
+
+    override fun onEnabled(context: Context) {
+        Sync.schedule(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Sync.ACTION_SYNC) {
+            super.onReceive(context, intent)
+            return
+        }
+        val app = context.applicationContext
+        val pending = goAsync()
+        thread {
+            try {
+                Sync.sync(app)
+            } catch (_: Exception) {
+            } finally {
+                updateAll(app)
+                pending.finish()
+            }
+        }
     }
 
     companion object {
